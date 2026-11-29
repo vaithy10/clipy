@@ -1,0 +1,68 @@
+[
+  { "name": "a json fence", "answer": "```json\n{\"a\":1}\n```", "json": "{\"a\":1}" },
+  { "name": "an inline fence with an uppercase tag and outer spaces", "answer": "  ```JSON {} ```  ", "json": "{}" },
+  { "name": "a bare fence", "answer": "```\n[]\n```", "json": "[]" },
+  { "name": "plain JSON", "answer": "{}", "json": "{}" },
+  { "name": "an opening fence alone", "answer": "```{}", "json": "```{}" },
+  { "name": "an empty fence", "answer": "``````", "json": "" },
+  {
+    "name": "prose before a json fence",
+    "answer": "Here are the moments:\n```json\n{\"moments\":[]}\n```",
+    "json": "{\"moments\":[]}"
+  },
+  {
+    "name": "prose before and after a json fence",
+    "answer": "Here are the moments I found.\n\n```json\n{\n  \"moments\": []\n}\n```\n\nLet me know if you need anything else.",
+    "json": "{\n  \"moments\": []\n}"
+  },
+  {
+    "name": "prose before a bare fence",
+    "answer": "Sure:\n```\n{\"a\":1}\n```",
+    "json": "{\"a\":1}"
+  },
+  {
+    "name": "CRLF line endings and an uppercase tag",
+    "answer": "Sure!\r\n```JSON\r\n{\"a\":1}\r\n```\r\n",
+    "json": "{\"a\":1}"
+  },
+  {
+    "name": "indented fences with spaces after the tag",
+    "answer": "Answer:\n  ```json  \n  {\"a\":1}\n  ```  ",
+    "json": "{\"a\":1}"
+  },
+  {
+    "name": "a block in another language is skipped",
+    "answer": "First:\n```python\nprint(1)\n```\nThe moments:\n```json\n{\"a\":1}\n```",
+    "json": "{\"a\":1}"
+  },
+  {
+    "name": "the first of two json blocks",
+    "answer": "One:\n```json\n{\"a\":1}\n```\nTwo:\n```json\n{\"b\":2}\n```",
+    "json": "{\"a\":1}"
+  },
+  {
+    "name": "an empty json block after prose",
+    "answer": "Here:\n```json\n```",
+    "json": ""
+  },
+  {
+    "name": "a fence that is never closed stays as it is",
+    "answer": "Here:\n```json\n{\"a\":1}",
+    "json": "Here:\n```json\n{\"a\":1}"
+  },
+  {
+    "name": "a fence inside a line of prose stays as it is",
+    "answer": "Here: ```json {\"a\":1}```",
+    "json": "Here: ```json {\"a\":1}```"
+  },
+  {
+    "name": "a fence with a two-word info string is not a fence",
+    "answer": "Here:\n```json moments\n{\"a\":1}\n```",
+    "json": "Here:\n```json moments\n{\"a\":1}\n```"
+  },
+  {
+    "name": "pretty JSON whose string holds backticks stays as it is",
+    "answer": "{\n  \"moments\": [{ \"timestamp_ms\": 1, \"reason\": \"```json\" }]\n}",
+    "json": "{\n  \"moments\": [{ \"timestamp_ms\": 1, \"reason\": \"```json\" }]\n}"
+  }
+]

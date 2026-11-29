@@ -101,9 +101,46 @@ export interface ChatOptions {
   messages: ChatMessage[];
 }
 
-function stripCodeFence(text: string): string {
-  const fenced = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(text);
-  return fenced ? fenced[1] : text;
+/**
+ * The JSON in a model's answer:
+ * - an answer that is a single ```json (or bare ```) fence: what is inside;
+ * - prose around a fenced block, as local models often write ("Here are the
+ *   moments:" then a ```json block): the first ```json or bare ``` block
+ *   whose fences sit on their own lines. Blocks in other languages are skipped;
+ * - anything else: the text unchanged.
+ * A plain JSON answer never takes the second path: JSON strings cannot hold a
+ * raw newline, so no line of valid JSON starts with ```.
+ * The desktop app's Rust planner does the same; both run the cases in
+ * test/fixtures/code-fences.json.
+ */
+export function stripCodeFence(text: string): string {
+  const whole = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(text);
+  if (whole) return whole[1];
+  return fencedBlockInProse(text) ?? text;
+}
+
+/** A fence on a line of its own: ``` and an optional one-word info string such as `json`. */
+const FENCE_LINE = /^[ \t]*```[ \t]*([^`\s]*)[ \t\r]*$/;
+
+function fencedBlockInProse(text: string): string | null {
+  const lines = text.split("\n");
+  let start = -1; // first line inside the open JSON block
+  let inOtherBlock = false;
+  for (let i = 0; i < lines.length; i++) {
+    const fence = FENCE_LINE.exec(lines[i]);
+    if (!fence) continue;
+    const info = fence[1];
+    if (start >= 0) {
+      if (info === "") return lines.slice(start, i).join("\n").trim();
+    } else if (inOtherBlock) {
+      if (info === "") inOtherBlock = false;
+    } else if (info === "" || /^json$/i.test(info)) {
+      start = i + 1;
+    } else {
+      inOtherBlock = true;
+    }
+  }
+  return null;
 }
 
 export async function chatJSON<T = unknown>(opts: ChatOptions): Promise<{ parsed: T; raw: { text: string } }> {

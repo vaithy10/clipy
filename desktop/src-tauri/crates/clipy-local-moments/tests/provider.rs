@@ -206,6 +206,23 @@ async fn retries_invalid_output_then_reports_it() {
 }
 
 #[tokio::test]
+async fn reads_a_json_block_that_follows_prose() {
+    // Local models often introduce the JSON before fencing it.
+    let answer =
+        format!("Here are the moments:\n\n```json\n{GOOD}\n```\n\nLet me know if you want more.");
+    let server = serve(move |_| Reply::completion(&answer)).await;
+    let plan = plan_with_provider(&input(), &config(&server.base_url))
+        .await
+        .unwrap();
+    // Accepted on the first answer: no retry for an unparseable reply.
+    assert_eq!(server.requests().len(), 1);
+    assert_eq!(plan.planner, Planner::RulesAndModel);
+    assert_eq!(plan.moments.len(), 1);
+    assert_eq!(plan.moments[0].source, MomentSource::Spoken);
+    assert_eq!(plan.moments[0].timestamp_ms, 1000);
+}
+
+#[tokio::test]
 async fn times_out_each_attempt() {
     let server = serve(|_| Reply {
         delay: Duration::from_secs(3),

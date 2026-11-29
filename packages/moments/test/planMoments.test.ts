@@ -66,7 +66,9 @@ async function fakeProvider(reply: unknown, opts: { failFirst?: boolean } = {}) 
       return;
     }
     res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }] }));
+    // A string reply is sent as the model's raw text; anything else as its JSON.
+    const content = typeof reply === "string" ? reply : JSON.stringify(reply);
+    res.end(JSON.stringify({ choices: [{ message: { content } }] }));
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -105,6 +107,20 @@ describe("planMoments with an OpenAI-compatible provider", () => {
     const spoken = moments.filter((m) => m.source === "spoken" || m.source === "fused" || m.source === "hover");
     expect(spoken.map((m) => m.timestamp_ms)).toEqual(expect.arrayContaining([10_120, 15_190, 25_130]));
     expect(moments.find((m) => m.source === "flare")).toBeDefined();
+  });
+
+  it("reads a JSON block that follows prose, as local models often answer", async () => {
+    const json = JSON.stringify({ moments: fixture.llmMoments }, null, 2);
+    const answer = `Here are the moments:\n\n\`\`\`json\n${json}\n\`\`\`\n\nLet me know if you want more.`;
+    const { baseUrl, seen } = await fakeProvider(answer);
+    const { plan, planner } = await planMoments(payload(), {
+      provider: { baseUrl, apiKey: "test-key", model: "test/model" },
+    });
+    // Accepted on the first answer: no retry for an unparseable reply.
+    expect(seen.requests).toBe(1);
+    expect(planner).toBe("rules+model");
+    const spoken = v2(plan).filter((m) => m.source === "spoken" || m.source === "fused" || m.source === "hover");
+    expect(spoken.map((m) => m.timestamp_ms)).toEqual(expect.arrayContaining([10_120, 15_190, 25_130]));
   });
 
   it("reports rules only when the model is never asked (empty transcript)", async () => {

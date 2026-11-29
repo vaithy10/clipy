@@ -525,21 +525,75 @@ async fn one_attempt(
     serde_json::from_str(strip_code_fence(text)).map_err(|_| PlannerError::Unparseable { status })
 }
 
-/// The JSON inside a ```json fence, or the text itself.
+/// The JSON in a model's answer (`stripCodeFence`):
+/// - an answer that is a single ```json (or bare ```) fence: what is inside;
+/// - prose around a fenced block, as local models often write ("Here are the
+///   moments:" then a ```json block): the first ```json or bare ``` block
+///   whose fences sit on their own lines. Blocks in other languages are skipped;
+/// - anything else: the text unchanged.
+///
+/// A plain JSON answer never takes the second path: JSON strings cannot hold a
+/// raw newline, so no line of valid JSON starts with ```. Both implementations
+/// run the cases in `packages/moments/test/fixtures/code-fences.json`.
 fn strip_code_fence(text: &str) -> &str {
+    if let Some(inner) = whole_code_fence(text) {
+        return inner;
+    }
+    fenced_block_in_prose(text).unwrap_or(text)
+}
+
+/// `/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i`: the answer is one fence.
+fn whole_code_fence(text: &str) -> Option<&str> {
     let t = text.trim_start_matches(js::is_space);
-    let Some(rest) = t.strip_prefix("```") else {
-        return text;
-    };
+    let rest = t.strip_prefix("```")?;
     let rest = match rest.get(..4) {
         Some(tag) if tag.eq_ignore_ascii_case("json") => &rest[4..],
         _ => rest,
     };
     let rest = rest.trim_start_matches(js::is_space);
-    let Some(inner) = rest.trim_end_matches(js::is_space).strip_suffix("```") else {
-        return text;
-    };
-    inner.trim_end_matches(js::is_space)
+    let inner = rest.trim_end_matches(js::is_space).strip_suffix("```")?;
+    Some(inner.trim_end_matches(js::is_space))
+}
+
+/// The first ```json or bare ``` block in prose, trimmed (`fencedBlockInProse`).
+fn fenced_block_in_prose(text: &str) -> Option<&str> {
+    // Byte offset of the first line inside the open JSON block.
+    let mut start: Option<usize> = None;
+    let mut in_other_block = false;
+    let mut line_start = 0;
+    for line in text.split('\n') {
+        let next_line = line_start + line.len() + 1;
+        if let Some(info) = fence_info(line) {
+            if let Some(start) = start {
+                if info.is_empty() {
+                    // Up to the newline before the closing fence, as `lines.slice(start, i).join("\n")`.
+                    let end = line_start.saturating_sub(1).max(start);
+                    return Some(js::trim(&text[start..end]));
+                }
+            } else if in_other_block {
+                if info.is_empty() {
+                    in_other_block = false;
+                }
+            } else if info.is_empty() || info.eq_ignore_ascii_case("json") {
+                start = Some(next_line);
+            } else {
+                in_other_block = true;
+            }
+        }
+        line_start = next_line;
+    }
+    None
+}
+
+/// The info string of a fence on a line of its own (`/^[ \t]*```[ \t]*([^`\s]*)[ \t\r]*$/`).
+fn fence_info(line: &str) -> Option<&str> {
+    let line = line
+        .trim_start_matches([' ', '\t'])
+        .trim_end_matches([' ', '\t', '\r']);
+    let info = line.strip_prefix("```")?.trim_start_matches([' ', '\t']);
+    info.chars()
+        .all(|c| c != '`' && !js::is_space(c))
+        .then_some(info)
 }
 
 /// Validate the model's spoken cues (`parseLocalMoments`): an object with
@@ -700,13 +754,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fences_are_stripped_like_the_typescript_regex() {
-        assert_eq!(strip_code_fence("```json\n{\"a\":1}\n```"), "{\"a\":1}");
-        assert_eq!(strip_code_fence("  ```JSON {} ```  "), "{}");
-        assert_eq!(strip_code_fence("```\n[]\n```"), "[]");
-        assert_eq!(strip_code_fence("{}"), "{}");
-        assert_eq!(strip_code_fence("```{}"), "```{}");
-        assert_eq!(strip_code_fence("``````"), "");
+    fn fences_are_stripped_like_the_typescript_cases() {
+        // The list `stripCodeFence` is tested against in packages/moments.
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../../../../../packages/moments/test/fixtures/code-fences.json"
+        ))
+        .unwrap();
+        assert!(
+            cases.len() >= 15,
+            "expected the shared cases, found {}",
+            cases.len()
+        );
+        for case in &cases {
+            let name = case["name"].as_str().unwrap();
+            let answer = case["answer"].as_str().unwrap();
+            let json = case["json"].as_str().unwrap();
+            assert_eq!(strip_code_fence(answer), json, "{name}");
+            if serde_json::from_str::<Value>(answer).is_ok() {
+                assert_eq!(
+                    strip_code_fence(answer),
+                    answer,
+                    "plain JSON changed: {name}"
+                );
+            }
+        }
     }
 
     #[test]
